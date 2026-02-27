@@ -27,11 +27,16 @@ step_host_container_name() {
 
 step_host_root_password() {
   echo
-  read -rsp "Geef een root-wachtwoord voor de container: " ROOT_PW
+  read -rsp "Geef een root-wachtwoord voor de container (laat leeg voor automatisch): " ROOT_PW
   echo
   if [[ -z "$ROOT_PW" ]]; then
-    echo "FOUT: Root-wachtwoord mag niet leeg zijn." >&2
-    exit 1
+    # Genereer een sterk wachtwoord als niets is opgegeven
+    if command -v openssl >/dev/null 2>&1; then
+      ROOT_PW=$(openssl rand -base64 18 | tr -dc 'A-Za-z0-9!@#%_+=' | head -c 16)
+    else
+      ROOT_PW=$(tr -dc 'A-Za-z0-9!@#%_+=' < /dev/urandom | head -c 16)
+    fi
+    echo "[INFO] Geen wachtwoord opgegeven, automatisch gegenereerd: $ROOT_PW"
   fi
 }
 
