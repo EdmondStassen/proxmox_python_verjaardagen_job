@@ -82,12 +82,52 @@ step_container_install_uv() {
 }
 
 # Clone of pull de repo in de container
-step_container_clone_or_pull_repo() {
-  echo "[STEP] Clone of pull de repo in de container"
-  pct exec "$CTID" -- bash -c "set -e; mkdir -p '$APP_DIR'; if [ ! -d '$APP_DIR/.git' ]; then timeout 120 git clone '$GIT_REPO' '$APP_DIR'; else cd '$APP_DIR'; timeout 120 git pull; fi"
+
+# Substap 5.1: Maak app directory aan
+step_container_make_appdir() {
+  echo "[STEP 5.1] Maak app directory aan in de container ($APP_DIR)"
+  pct exec "$CTID" -- bash -c "mkdir -p '$APP_DIR'"
   if [[ $? -ne 0 ]]; then
-    echo "FOUT: Clonen of updaten van de repo is mislukt" >&2
+    echo "FOUT: Aanmaken van app directory is mislukt" >&2
     exit 1
+  fi
+}
+
+# Substap 5.2: Check of .git directory bestaat
+step_container_check_gitdir() {
+  echo "[STEP 5.2] Check of $APP_DIR/.git bestaat in de container"
+  pct exec "$CTID" -- bash -c "[ -d '$APP_DIR/.git' ]"
+  return $?
+}
+
+# Substap 5.3: Clone de repo
+step_container_clone_repo() {
+  echo "[STEP 5.3] Clone de repo in de container"
+  pct exec "$CTID" -- bash -c "timeout 120 git clone '$GIT_REPO' '$APP_DIR'" 2>&1
+  if [[ $? -ne 0 ]]; then
+    echo "FOUT: Clonen van de repo is mislukt" >&2
+    exit 1
+  fi
+}
+
+# Substap 5.4: Pull de repo
+step_container_pull_repo() {
+  echo "[STEP 5.4] Pull de repo in de container"
+  pct exec "$CTID" -- bash -c "cd '$APP_DIR' && timeout 120 git pull" 2>&1
+  if [[ $? -ne 0 ]]; then
+    echo "FOUT: Updaten (pull) van de repo is mislukt" >&2
+    exit 1
+  fi
+}
+
+# Hoofdstep: bepaal of clone of pull
+step_container_clone_or_pull_repo() {
+  run_step "Stap 5.1: Maak appdir" step_container_make_appdir
+  step_container_check_gitdir
+  if [[ $? -ne 0 ]]; then
+    run_step "Stap 5.3: Clone repo" step_container_clone_repo
+  else
+    run_step "Stap 5.4: Pull repo" step_container_pull_repo
   fi
 }
 
@@ -226,9 +266,13 @@ color
 catch_errors
 
 # ===== UITVOEREN VAN ALLE STAPPEN =====
+
 run_step "Stap 0: Containernaam" step_host_container_name
 run_step "Stap 1: Root-wachtwoord" step_host_root_password
 run_step "Stap 2: GitHub repo en authenticatie" step_host_check_github_repo
+
+# Zet de hostname voor de community build scripts
+export var_hostname="$HN"
 
 echo
 echo "Samenvatting invoer:"
@@ -244,6 +288,7 @@ echo
 # ================== CONTAINER MAKEN EN CONFIGUREREN ==================
 start 
 build_container          # Maakt de Debian 13 LXC met DHCP (via build.func logica)
+echo "[INFO] De curl 404-error na container creatie is normaal: er is geen community installatiescript voor deze app nodig."
 description              # Standaard description
 
 # Losse installatie-steps in container
