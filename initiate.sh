@@ -50,7 +50,7 @@ step_host_check_github_repo() {
   REPO_DISPLAY="$GIT_REPO"
   read -rp "Authenticatie via (1) publiek, (2) Personal Access Token (PAT)? [1/2]: " GIT_AUTH_METHOD
   if [[ "$GIT_AUTH_METHOD" == "2" ]]; then
-    read -rsp "Voer je GitHub Personal Access Token (PAT) in: " GIT_PAT
+    read -rp "Voer je GitHub Personal Access Token (PAT) in (let op: token moet 'Contents: Read-only' rechten hebben voor deze repo): " GIT_PAT
     echo
     if [[ -z "$GIT_PAT" ]]; then
       echo "FOUT: PAT mag niet leeg zijn." >&2
@@ -157,6 +157,15 @@ step_container_setup_cron() {
   pct exec "$CTID" -- bash -c "set -e; CRON_ENV='PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'; (crontab -l 2>/dev/null; echo \"\${CRON_ENV}\n$CRON_SCHEDULE cd $APP_DIR && $UV_BIN sync && $UV_BIN run $PYTHON_SCRIPT >> /var/log/python-job/job.log 2>&1\") | crontab -; systemctl enable cron; systemctl restart cron"
   if [[ $? -ne 0 ]]; then
     echo "FOUT: Instellen van cronjob is mislukt" >&2
+    exit 1
+  fi
+  # Controleer of de crontab correct is ingesteld
+  echo "[CHECK] Controleer crontab in de container:"
+  pct exec "$CTID" -- crontab -l
+  # Check of de verwachte opdracht in de crontab staat
+  pct exec "$CTID" -- crontab -l | grep -q "$PYTHON_SCRIPT"
+  if [[ $? -ne 0 ]]; then
+    echo "FOUT: Cronjob lijkt niet correct ingesteld (script $PYTHON_SCRIPT niet gevonden in crontab)" >&2
     exit 1
   fi
 }
